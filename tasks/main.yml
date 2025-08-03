@@ -1,0 +1,39 @@
+---
+- name: Create dirs
+  file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - /opt/remnawave-node
+
+- name: Copy config files
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+  loop:
+    - { src: "angie.conf.j2", dest: "/opt/remnawave-node/angie.conf" }
+    - { src: ".env.j2", dest: "/opt/remnawave-node/.env" }
+    - { src: "docker-compose.yml.j2", dest: "/opt/remnawave-node/docker-compose.yml" }
+  notify: docker compose up
+
+- name: Add iptables rule for node
+  ansible.builtin.command: "iptables -A INPUT ! -s 100.64.0.0/16 -p tcp -m tcp --dport 3000 -j REJECT --reject-with tcp-reset"
+- name: Add iptables rule for node
+  ansible.builtin.command: "iptables -A INPUT ! -s 100.64.0.0/16 -p tcp -m tcp --dport 9100 -j REJECT --reject-with tcp-reset"
+- name: iptables input accept 
+  ansible.builtin.command: "iptables -P INPUT ACCEPT"
+- name: Install iptables-persistent
+  apt:
+    name: iptables-persistent
+    state: present
+    update_cache: yes
+- shell:
+    cmd: netfilter-persistent save
+
+- name: Get IP of node in tailnet
+  ansible.builtin.shell: ip -f inet addr show tailscale0 | awk '/inet / {print $2}'
+  register: ip_node
+
+- name: Test
+  ansible.builtin.debug:
+    var: ip_node.stdout

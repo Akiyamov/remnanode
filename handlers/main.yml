@@ -1,0 +1,9 @@
+---
+# handlers file for remnanode
+- name: Start node service
+  community.docker.docker_compose_v2:
+    project_src: /opt/remnawave-node
+    state: present 
+    remove_orphans: true
+    pull: always
+  listen: docker compose up
