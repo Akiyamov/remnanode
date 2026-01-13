@@ -1,23 +1,28 @@
 services:
-    tailscale:
-        image: tailscale/tailscale:latest
-        container_name: tailscale
-        environment:
-          - TS_AUTHKEY={{ tailscale_key }}
-          - TS_STATE_DIR=/var/lib/tailscale
-          - TS_USERSPACE=false
-          - TS_EXTRA_ARGS=--login-server=https://{{ TS_DOMAIN }} --advertise-exit-node
-        network_mode: "host"
-        volumes:
-          - tailscale-data:/var/lib/tailscale
-          - /dev/net/tun:/dev/net/tun
-        cap_add:
-          - net_admin
-          - sys_module
-        restart: unless-stopped
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: tailscale
+    healthcheck:
+      test: ["CMD-SHELL", "tailscale status --json | grep -qv '\"BackendState\": \"Stopped\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    environment:
+      - TS_AUTHKEY={{ tailscale_key }}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+      - TS_EXTRA_ARGS=--login-server=https://{{ TS_DOMAIN }} --advertise-exit-node
+    network_mode: "host"
+    volumes:
+      - tailscale-data:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - net_admin
+      - sys_module
+    restart: unless-stopped
 
 volumes:
-    tailscale-data:
-        driver: local
-        external: false
-        name: tailscale-data
+  tailscale-data:
+    driver: local
+    external: false
+    name: tailscale-data
