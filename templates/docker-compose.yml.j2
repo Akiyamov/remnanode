@@ -2,11 +2,21 @@ services:
     remnawave-node:
         container_name: remnanode
         hostname: remnanode
-        image: remnawave/node:2.0.0
+        image: remnawave/node:latest
         restart: always
         network_mode: host
         env_file:
             - .env
+    consul:
+        image: hashicorp/consul:latest
+        container_name: consul
+        hostname: {{ inventory_hostname }}
+        restart: always
+        volumes:
+            - ./consul_data:/consul/data
+            - ./consul_config:/consul/config
+        network_mode: host
+        command: agent -data-dir=/consul/data -config-dir=/consul/config
     angie:
         container_name: angie
         hostname: angie
@@ -16,28 +26,13 @@ services:
         volumes:
           - angie-data:/var/lib/angie
           - ./angie.conf:/etc/angie/angie.conf
-    tailscale:
-        image: tailscale/tailscale:latest
-        container_name: tailscale
-        environment:
-          - TS_AUTHKEY={{ tailscale_key }}
-          - TS_STATE_DIR=/var/lib/tailscale
-          - TS_USERSPACE=false
-          - TS_EXTRA_ARGS=--login-server=https://{{ TS_DOMAIN }} --advertise-exit-node
-        network_mode: "host"
-        volumes:
-          - tailscale-data:/var/lib/tailscale
-          - /dev/net/tun:/dev/net/tun
-        cap_add:
-          - net_admin
-          - sys_module
-        restart: unless-stopped
     node_exporter:
-        image: quay.io/prometheus/node-exporter:latest
+        image: quay.io/prometheus/node-exporter:v1.10.2
         container_name: node_exporter
         command:
             - '--path.rootfs=/host'
-        network_mode: host
+        ports:
+            - '{{ ip_node.stdout }}:9100:9100'
         pid: host
         restart: unless-stopped
         volumes:
@@ -48,7 +43,3 @@ volumes:
         driver: local
         external: false
         name: angie-data
-    tailscale-data:
-        driver: local
-        external: false
-        name: tailscale-data

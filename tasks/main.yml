@@ -1,39 +1,56 @@
 ---
+- name: Set a hostname
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
 - name: Create dirs
   file:
     path: "{{ item }}"
     state: directory
   loop:
+    - /opt/remnanode-tailscale
     - /opt/remnawave-node
+    - /opt/remnawave-node/consul_config
+
+- name: Copy angie config file
+  ansible.builtin.template:
+    src: "angie.conf.j2"
+    dest: "/opt/remnawave-node/angie.conf"
+  when: grpc_node is not defined
+- name: Copy angie grpc config file
+  ansible.builtin.template:
+    src: "angie_grpc.conf.j2"
+    dest: "/opt/remnawave-node/angie.conf"
+  when: grpc_node is defined
 
 - name: Copy config files
   ansible.builtin.template:
     src: "{{ item.src }}"
     dest: "{{ item.dest }}"
   loop:
-    - { src: "angie.conf.j2", dest: "/opt/remnawave-node/angie.conf" }
-    - { src: ".env.j2", dest: "/opt/remnawave-node/.env" }
-    - { src: "docker-compose.yml.j2", dest: "/opt/remnawave-node/docker-compose.yml" }
-  notify: docker compose up
+    - { src: "docker-compose-tailscale.yml.j2", dest: "/opt/remnanode-tailscale/docker-compose.yml" }
+  notify: docker tailscale compose up
+  changed_when: true
 
-- name: Add iptables rule for node
-  ansible.builtin.command: "iptables -A INPUT ! -s 100.64.0.0/16 -p tcp -m tcp --dport 3000 -j REJECT --reject-with tcp-reset"
-- name: Add iptables rule for node
-  ansible.builtin.command: "iptables -A INPUT ! -s 100.64.0.0/16 -p tcp -m tcp --dport 9100 -j REJECT --reject-with tcp-reset"
-- name: iptables input accept 
-  ansible.builtin.command: "iptables -P INPUT ACCEPT"
-- name: Install iptables-persistent
-  apt:
-    name: iptables-persistent
-    state: present
-    update_cache: yes
-- shell:
-    cmd: netfilter-persistent save
+- name: Flush handlers
+  meta: flush_handlers
 
 - name: Get IP of node in tailnet
-  ansible.builtin.shell: ip -f inet addr show tailscale0 | awk '/inet / {print $2}'
+  ansible.builtin.shell: docker exec -it tailscale tailscale ip --4
   register: ip_node
 
 - name: Test
   ansible.builtin.debug:
     var: ip_node.stdout
+
+- name: Copy config files
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+  loop:
+    - { src: "agent.json.j2", dest: "/opt/remnawave-node/consul_config/agent.json" }
+    - { src: "node-exporter.json.j2", dest: "/opt/remnawave-node/consul_config/node-exporter.json" }
+    - { src: ".env.j2", dest: "/opt/remnawave-node/.env" }
+    - { src: "docker-compose.yml.j2", dest: "/opt/remnawave-node/docker-compose.yml" }
+  notify: docker compose up
+  changed_when: true

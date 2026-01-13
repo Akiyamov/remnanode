@@ -1,0 +1,14 @@
+{
+    "service": {
+	"id": "node-exporter",
+        "name": "node-exporter",
+        "tags": ["metrics", "prometheus", "node-exporter"],
+        "address": "{{ ansible_host }}",
+        "port": 9100,
+        "check": {
+	    "tcp": "{{ ip_node.stdout }}:9100",
+            "Interval": "60s",
+            "Timeout": "1s"
+        }
+    }
+}

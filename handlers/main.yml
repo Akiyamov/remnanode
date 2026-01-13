@@ -6,4 +6,13 @@
     state: present 
     remove_orphans: true
     pull: always
+    recreate: always
   listen: docker compose up
+- name: Start tailscale service
+  community.docker.docker_compose_v2:
+    project_src: /opt/remnawave-node
+    state: present 
+    remove_orphans: true
+    pull: always
+    recreate: always
+  listen: docker tailscale compose up

@@ -1,0 +1,23 @@
+{
+    "bind_addr": "{{ hostvars[inventory_hostname]['ansible_default_ipv4']['address'] }}",
+    "node_name": "{{ inventory_hostname }}",
+    "server": false,
+    "datacenter": "Senko-DC1",
+    "leave_on_terminate": false,
+    "ui_config": {
+        "enabled" : false
+    },
+    "encrypt": "{{ CONSUL_ENCRYPT }}",
+    "log_level": "INFO",
+    "retry_join": [
+{% for host in groups['consul'] %}
+        "{{ hostvars[host]['ansible_host'] | default(host) }}"{% if not loop.last %},{% endif %}
+{% endfor %}
+    ],
+    "acl": { 
+        "enabled": true,
+        "tokens": { 
+            "default": "{{ CONSUL_TOKEN }}" 
+        }
+    }
+}

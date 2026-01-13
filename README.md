@@ -11,8 +11,13 @@ Requirements
 Role Variables
 --------------
 
-- `tailscale_key` - set auth key from tailscale for node
-- `vless_domain` - set domain which will be used 
+- `tailscale_key` - set auth key from tailscale for node. set in inventory if you wish  
+- `vless_domain` - set domain which will be used. set in inventory if you wish  
+- `grpc_node` - use grpc in node or not, true sets node to grpc  
+- `consul_encrypt` - set consul encrypt variable  
+- `consul_token` - set consul token for node_exporter service  
+- `TS_DOMAIN` - set tailscale domain
+- `SSL_CERT` - set tls cert from panel(should get it from panel itself with apikey #soon)
 
 Example Playbook
 ----------------
@@ -25,5 +30,7 @@ Example Playbook
     - remnanode
   vars:
     TS_DOMAIN: "tailscale.com"
-    SSL_CERT: "eyJub2RlQ2VydFBlbSI6Ii0tLS0tQkVHSU4gQ0VSVElGSUNBVEUtLS0tLVxuTUlJQmxEQ0NBVHFnQXdJQkFnSUhBWFJoSTNoa2RUQUtCZ2dxaGtqT1BRRVktLS0tLVxuIn0="
+    SSL_CERT: "----="
+    CONSUL_ENCRYPT: "----="
+    CONSUL_TOKEN: "----"
 ```
