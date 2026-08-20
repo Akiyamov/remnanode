@@ -1,0 +1,17 @@
+{
+"retry_join": [
+{% for host in groups['consul'] %}
+    "{{ hostvars[host]['ansible_host'] }}"{% if not loop.last %},{% endif %}
+{% endfor %}
+],
+  "acl": {
+    "enabled": true,
+    "default_policy": "deny",
+    "down_policy": "extend-cache",
+    "tokens": {
+      "default": "{{ CONSUL_TOKEN }}"
+    }
+  },
+  "encrypt": "{{ CONSUL_ENCRYPT }}",
+  "datacenter": "senko-dc1"
+}

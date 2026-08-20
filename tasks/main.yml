@@ -3,6 +3,57 @@
   ansible.builtin.hostname:
     name: "{{ inventory_hostname }}"
 
+- name: Configure apt to wait for dpkg lock instead of failing
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99-dpkg-lock-timeout
+    content: |
+      DPkg::Lock::Timeout "300";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure /etc/docker directory exists
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check if daemon.json already exists
+  ansible.builtin.stat:
+    path: /etc/docker/daemon.json
+  register: daemon_json_stat
+
+- name: Load existing daemon.json content
+  ansible.builtin.slurp:
+    src: /etc/docker/daemon.json
+  register: daemon_json_raw
+  when: daemon_json_stat.stat.exists
+
+- name: Merge registry-mirrors into Docker daemon config
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: >-
+      {{
+        (
+          (daemon_json_raw.content | b64decode | from_json)
+          if daemon_json_stat.stat.exists
+          else {}
+        ) | combine({'registry-mirrors': docker_registry_mirrors}, list_merge='append_rp')
+        | to_nice_json
+      }}
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    docker_registry_mirrors:
+      - "https://mirror.gcr.io"
+  notify: restart docker
+  
+- name: Flush handlers (apply registry mirror before any image pulls)
+  meta: flush_handlers
+
 - name: Create dirs
   file:
     path: "{{ item }}"
@@ -12,16 +63,113 @@
     - /opt/remnawave-node
     - /opt/remnawave-node/consul_config
 
+- name: Create xray dirs for whitelist server
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /opt/xray
+    - /opt/xray/certs
+  when: whitelist_server | default(false)
+
+- name: Generate root CA key
+  ansible.builtin.command: openssl genrsa -out rootCA.key 4096
+  args:
+    chdir: /opt/xray/certs
+    creates: /opt/xray/certs/rootCA.key
+  when: whitelist_server | default(false)
+
+- name: Generate root CA certificate
+  ansible.builtin.command: >
+    openssl req -x509 -new -nodes -key rootCA.key -sha256 -days 3650
+    -out rootCA.crt -subj "/CN=MyRootCA"
+  args:
+    chdir: /opt/xray/certs
+    creates: /opt/xray/certs/rootCA.crt
+  when: whitelist_server | default(false)
+
+- name: Deploy OpenSSL SAN config for server cert
+  ansible.builtin.template:
+    src: openssl-san.cnf.j2
+    dest: /opt/xray/certs/openssl-san.cnf
+    mode: "0644"
+  when: whitelist_server | default(false)
+
+- name: Generate server key
+  ansible.builtin.command: openssl genrsa -out server.key 2048
+  args:
+    chdir: /opt/xray/certs
+    creates: /opt/xray/certs/server.key
+  when: whitelist_server | default(false)
+
+- name: Generate server CSR
+  ansible.builtin.command: openssl req -new -key server.key -out server.csr -config openssl-san.cnf
+  args:
+    chdir: /opt/xray/certs
+    creates: /opt/xray/certs/server.csr
+  when: whitelist_server | default(false)
+
+- name: Sign server certificate with root CA
+  ansible.builtin.command: >
+    openssl x509 -req -in server.csr -CA rootCA.crt -CAkey rootCA.key -CAcreateserial
+    -out server.crt -days 825 -sha256 -extfile openssl-san.cnf -extensions req_ext
+  args:
+    chdir: /opt/xray/certs
+    creates: /opt/xray/certs/server.crt
+  when: whitelist_server | default(false)
+
+- name: Set permissions on private keys
+  ansible.builtin.file:
+    path: "/opt/xray/certs/{{ item }}"
+    mode: "0600"
+  loop:
+    - server.key
+    - rootCA.key
+  when: whitelist_server | default(false)
+
+- name: Set permissions on public certificates
+  ansible.builtin.file:
+    path: "/opt/xray/certs/{{ item }}"
+    mode: "0644"
+  loop:
+    - server.crt
+    - rootCA.crt
+  when: whitelist_server | default(false)
+
+- name: Get SHA-256 fingerprint of server certificate
+  ansible.builtin.command: openssl x509 -in server.crt -noout -fingerprint -sha256
+  args:
+    chdir: /opt/xray/certs
+  register: server_cert_fingerprint
+  changed_when: false
+  when: whitelist_server | default(false)
+
+- name: Show certificate fingerprint
+  ansible.builtin.debug:
+    var: server_cert_fingerprint.stdout
+  when: whitelist_server | default(false)
+
+#- name: Stop consul docker container
+#  command: docker rm -f consul
+#
+#- name: Clear consul_data dir
+#  command: rm -rf /opt/remnawave-node/consul_data
+#
+#- name: remove old consul config
+#  command: rm /opt/remnawave-node/consul_config/agent.json
+#  ignore_errors: true
+
 - name: Copy angie config file
   ansible.builtin.template:
     src: "angie.conf.j2"
     dest: "/opt/remnawave-node/angie.conf"
-  when: grpc_node is not defined
+  when: grpc_node is not defined and whitelist_server is false 
 - name: Copy angie grpc config file
   ansible.builtin.template:
     src: "angie_grpc.conf.j2"
     dest: "/opt/remnawave-node/angie.conf"
-  when: grpc_node is defined
+  when: grpc_node is not defined and whitelist_server is false
 
 - name: Copy config files
   ansible.builtin.template:
@@ -36,19 +184,52 @@
   meta: flush_handlers
 
 - name: Get IP of node in tailnet
-  ansible.builtin.shell: docker exec -it tailscale tailscale ip --4
+  ansible.builtin.command: docker exec tailscale tailscale ip --4
   register: ip_node
+  until: ip_node.rc == 0 and ip_node.stdout != ""
+  retries: 12
+  delay: 5
 
 - name: Test
   ansible.builtin.debug:
     var: ip_node.stdout
+
+- name: Deploy conntrack sysctl tuning
+  ansible.builtin.template:
+    src: 99-conntrack.conf.j2
+    dest: /etc/sysctl.d/99-conntrack.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload sysctl
+
+- name: Install iptables-persistent
+  ansible.builtin.package:
+    name: iptables-persistent
+    state: present
+  register: iptables_persistent_install
+  until: iptables_persistent_install is succeeded
+  retries: 2
+  delay: 5
+
+- name: Deploy iptables rules
+  ansible.builtin.template:
+    src: rules.v4.j2
+    dest: /etc/iptables/rules.v4
+    owner: root
+    group: root
+    mode: "0640"
+  notify: restore iptables
+
+- name: Flush handlers (restore iptables and restart docker before bringing up containers)
+  meta: flush_handlers
 
 - name: Copy config files
   ansible.builtin.template:
     src: "{{ item.src }}"
     dest: "{{ item.dest }}"
   loop:
-    - { src: "agent.json.j2", dest: "/opt/remnawave-node/consul_config/agent.json" }
+    - { src: "acl-token.json.j2", dest: "/opt/remnawave-node/consul_config/acl-token.json" }
     - { src: "node-exporter.json.j2", dest: "/opt/remnawave-node/consul_config/node-exporter.json" }
     - { src: ".env.j2", dest: "/opt/remnawave-node/.env" }
     - { src: "docker-compose.yml.j2", dest: "/opt/remnawave-node/docker-compose.yml" }

@@ -1,2 +1,6 @@
 ---
 # defaults file for remnanode
+whitelist_server: false
+whitelist_cert_domain: lk.x5.ru
+node_exporter_version: "1.10.2"
+remnanode_version: "3.3.0"

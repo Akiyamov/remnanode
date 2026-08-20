@@ -2,15 +2,19 @@ services:
   tailscale:
     image: tailscale/tailscale:latest
     container_name: tailscale
+    hostname: {{ inventory_hostname }}
     healthcheck:
-      test: ["CMD-SHELL", "tailscale status --json | grep -qv '\"BackendState\": \"Stopped\"'"]
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:9002/healthz"]
       interval: 10s
       timeout: 5s
       retries: 3
     environment:
+      - TS_ENABLE_HEALTH_CHECK=true
       - TS_AUTHKEY={{ tailscale_key }}
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=false
+      - TS_ACCEPT_DNS=false
+      - TS_HOSTNAME={{ inventory_hostname }}
       - TS_EXTRA_ARGS=--login-server=https://{{ TS_DOMAIN }} --advertise-exit-node
     network_mode: "host"
     volumes:

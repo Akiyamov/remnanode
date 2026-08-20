@@ -16,3 +16,32 @@
     pull: always
     recreate: always
   listen: docker tailscale compose up
+
+- name: restart docker
+  ansible.builtin.systemd:
+    name: docker
+    state: restarted
+  listen: restart docker
+  
+- name: Reload sysctl
+  ansible.builtin.command: sysctl --system
+  listen: reload sysctl
+
+- name: Flush iptables-legacy rules
+  ansible.builtin.shell: |
+    iptables-legacy -F 2>/dev/null || true
+    iptables-legacy -X 2>/dev/null || true
+    iptables-legacy -P INPUT ACCEPT 2>/dev/null || true
+    iptables-legacy -P FORWARD ACCEPT 2>/dev/null || true
+    iptables-legacy -P OUTPUT ACCEPT 2>/dev/null || true
+  listen: restore iptables
+
+- name: Restore iptables rules
+  ansible.builtin.shell: iptables-restore < /etc/iptables/rules.v4
+  listen: restore iptables
+
+- name: Restart Docker after iptables restore
+  ansible.builtin.systemd:
+    name: docker
+    state: restarted
+  listen: restore iptables
