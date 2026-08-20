@@ -164,12 +164,12 @@
   ansible.builtin.template:
     src: "angie.conf.j2"
     dest: "/opt/remnawave-node/angie.conf"
-  when: grpc_node is not defined and whitelist_server is false 
+  when: grpc_node is false and whitelist_server is false 
 - name: Copy angie grpc config file
   ansible.builtin.template:
     src: "angie_grpc.conf.j2"
     dest: "/opt/remnawave-node/angie.conf"
-  when: grpc_node is not defined and whitelist_server is false
+  when: grpc_node is true and whitelist_server is false
 
 - name: Copy config files
   ansible.builtin.template:

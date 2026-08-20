@@ -5,6 +5,7 @@ services:
         image: remnawave/node:{{ remnanode_version }}
         restart: always
         network_mode: host
+        privileged: true          
 {% if whitelist_server | default(false) %}
         volumes:
           - /opt/xray:/opt/xray
@@ -48,7 +49,21 @@ services:
         restart: unless-stopped
         volumes:
             - '/:/host:ro,rslave'
-
+    cadvisor:
+        image: ghcr.io/google/cadvisor:v{{ cadvisor_version }}
+        container_name: cadvisor
+        privileged: true
+        devices:
+            - /dev/kmsg:/dev/kmsg
+        volumes:
+            - /:/rootfs:ro
+            - /var/run:/var/run:ro
+            - /sys:/sys:ro
+            - /var/lib/docker/:/var/lib/docker:ro
+            - /dev/disk/:/dev/disk:ro
+        ports:
+            - "{{ ip_node.stdout }}:8080:8080"
+        restart: unless-stopped
 volumes:
     angie-data:
         driver: local
