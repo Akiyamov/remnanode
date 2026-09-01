@@ -1,0 +1,36 @@
+---
+# Copy to inventory.yml (gitignored) and fill in real values.
+#
+# Shared secrets — TS_DOMAIN, SSL_CERT, CONSUL_TOKEN, CONSUL_ENCRYPT — are NOT set here.
+# Pass them from the playbook (see README) or with -e.
+
+consul:
+  # Not targeted by the role — only ansible_host is read, to build consul retry_join.
+  hosts:
+    consul-1:
+      ansible_host: 10.0.0.1
+    consul-2:
+      ansible_host: 10.0.0.2
+
+proxy_nodes:
+  hosts:
+    # Regular VLESS node. The host key is used as the system hostname and TS_HOSTNAME.
+    finland:
+      ansible_host: 203.0.113.10
+      tailscale_key: tskey-auth-xxxxxxxxxxxx
+      vless_domain: finland.example.com
+
+    # gRPC node: angie listens on 443 and proxies gRPC to the node.
+    poland:
+      ansible_host: 203.0.113.11
+      tailscale_key: tskey-auth-xxxxxxxxxxxx
+      vless_domain: poland.example.com
+      grpc_node: true
+
+    # Whitelist node: self-signed CA under /opt/xray/certs, no angie config, no vless_domain.
+    bridge:
+      ansible_host: 203.0.113.12
+      ansible_ssh_private_key_file: ~/.ssh/id_ed25519
+      tailscale_key: tskey-auth-xxxxxxxxxxxx
+      whitelist_server: true
+      whitelist_cert_domain: lk.example.com
